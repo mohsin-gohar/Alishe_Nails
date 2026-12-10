@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use Illuminate\Support\Facades\Cache;
+
 /**
  * Helpers that turn a stored image path (or an already-resolved media URL)
  * into the markup a browser needs.
@@ -25,9 +27,6 @@ namespace App\Support;
  */
 class ImageUrl
 {
-    /** @var array<string, array{0:int,1:int}|false> */
-    private static array $dimensionCache = [];
-
     /**
      * Normalises any image reference to a public-relative path such as
      * "images/products/foo.jpg".
@@ -238,6 +237,9 @@ class ImageUrl
      * can reserve space before the file arrives. Returns [null, null] when
      * the size cannot be determined.
      *
+     * Uses Laravel's cache (persisted across requests) to avoid calling
+     * getimagesize() on every request for the same image.
+     *
      * @return array{0: int|null, 1: int|null}
      */
     public static function dimensions(string $src): array
@@ -248,16 +250,17 @@ class ImageUrl
             return [null, null];
         }
 
-        if (array_key_exists($relative, self::$dimensionCache)) {
-            $cached = self::$dimensionCache[$relative];
+        $cacheKey = 'image_dimensions_'.sha1($relative);
+        $cached = Cache::get($cacheKey);
 
+        if ($cached !== null) {
             return $cached === false ? [null, null] : $cached;
         }
 
         $path = self::publicFile($relative);
 
         if ($path === null) {
-            self::$dimensionCache[$relative] = false;
+            Cache::put($cacheKey, false, 86400); // 24 hours
 
             return [null, null];
         }
@@ -265,13 +268,78 @@ class ImageUrl
         $size = @getimagesize($path);
 
         if ($size === false) {
-            self::$dimensionCache[$relative] = false;
+            Cache::put($cacheKey, false, 86400);
 
             return [null, null];
         }
 
-        self::$dimensionCache[$relative] = [(int) $size[0], (int) $size[1]];
+        $dimensions = [(int) $size[0], (int) $size[1]];
+        Cache::put($cacheKey, $dimensions, 86400); // 24 hours
 
-        return self::$dimensionCache[$relative];
+        return $dimensions;
+    }
+
+    /**
+     * Generate srcset for responsive images with multiple widths.
+     * Returns empty string when the image cannot be found or has no dimensions.
+     *
+     * @param  list<int>  $widths  Target widths in pixels (e.g. [400, 800, 1200, 1600])
+     * @param  string  $format  Output format: 'webp', 'auto', or 'original'
+     */
+    public static function srcset(string $src, array $widths = [400, 800, 1200, 1600], string $format = 'auto'): string
+    {
+        $dimensions = self::dimensions($src);
+
+        if ($dimensions[0] === null) {
+            return '';
+        }
+
+        [$origWidth, $origHeight] = $dimensions;
+        $parts = [];
+
+        foreach ($widths as $w) {
+            if ($w > $origWidth) {
+                continue;
+            }
+
+            $h = (int) round($origHeight * ($w / $origWidth));
+            $url = self::resizedUrl($src, $w, $h, $format);
+
+            if ($url !== null) {
+                $parts[] = $url.' '.$w.'w';
+            }
+        }
+
+        return implode(', ', $parts);
+    }
+
+    /**
+     * Generate sizes attribute for responsive images.
+     * Default covers common breakpoints for product grids and hero sections.
+     */
+    public static function sizes(string $context = 'default'): string
+    {
+        return match ($context) {
+            'hero' => '(max-width: 480px) 100vw, (max-width: 768px) 90vw, (max-width: 1024px) 80vw, (max-width: 1280px) 70vw, 1200px',
+            'product-grid' => '(max-width: 480px) 100vw, (max-width: 768px) 50vw, (max-width: 1024px) 33vw, (max-width: 1280px) 25vw, 20vw',
+            'product-detail' => '(max-width: 480px) 100vw, (max-width: 768px) 60vw, (max-width: 1024px) 50vw, 400px',
+            'thumbnail' => '(max-width: 480px) 80px, (max-width: 768px) 100px, 120px',
+            default => '(max-width: 480px) 100vw, (max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw',
+        };
+    }
+
+    /**
+     * Build a URL for a resized image variant.
+     * On shared hosting without an image processor (Glide/Intervention), this
+     * returns null so the caller can fall back to the original image.
+     * When an image processor is available, extend this method to generate
+     * and serve resized variants on-demand or pre-built.
+     */
+    protected static function resizedUrl(string $src, int $width, int $height, string $format): ?string
+    {
+        // No on-demand resizer configured — caller should use original image.
+        // To enable: install spatie/laravel-image-optimizer or intervention/image
+        // and implement generation here, or pre-generate variants at upload time.
+        return null;
     }
 }

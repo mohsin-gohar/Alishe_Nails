@@ -2,7 +2,7 @@
 
 namespace App\Http\Middleware;
 
-use App\Models\VisitorLog;
+use App\Jobs\LogVisitorActivityJob;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -30,28 +30,28 @@ class LogVisitorActivity
             $path = '/'.ltrim($request->path(), '/');
             $status = $response->getStatusCode();
 
-            VisitorLog::create([
-                'visited_at' => now(),
-                'ip_address' => $this->clientIp($request),
-                'user_type' => $this->userType(),
-                'user_id' => $this->userId(),
-                'session_id' => $this->sessionId($request),
-                'method' => $request->method(),
-                'path' => Str::limit($path, 500, ''),
-                'full_url' => Str::limit($request->fullUrl(), 1000, ''),
-                'route_name' => $request->route()?->getName(),
-                'referrer' => Str::limit((string) $request->headers->get('referer'), 1000, ''),
-                'user_agent' => Str::limit($ua, 1000, ''),
-                'device_type' => $deviceType,
-                'browser' => $browser,
-                'platform' => $platform,
-                'country' => $this->headerFirst($request, ['CF-IPCountry', 'X-AppEngine-Country', 'X-Country-Code', 'CloudFront-Viewer-Country']),
-                'region' => $this->headerFirst($request, ['CF-Region', 'X-Region', 'X-AppEngine-Region']),
-                'city' => $this->headerFirst($request, ['CF-IPCity', 'X-City', 'X-AppEngine-City']),
-                'status_code' => $status,
-                'is_bot' => $isBot,
-                'is_suspicious' => $this->isSuspicious($request, $status, $path),
-            ]);
+            LogVisitorActivityJob::dispatch(
+                visitedAt: now()->toISOString(),
+                ipAddress: $this->clientIp($request),
+                userType: $this->userType(),
+                userId: $this->userId(),
+                sessionId: $this->sessionId($request),
+                method: $request->method(),
+                path: Str::limit($path, 500, ''),
+                fullUrl: Str::limit($request->fullUrl(), 1000, ''),
+                routeName: $request->route()?->getName(),
+                referrer: Str::limit((string) $request->headers->get('referer'), 1000, ''),
+                userAgent: Str::limit($ua, 1000, ''),
+                deviceType: $deviceType,
+                browser: $browser,
+                platform: $platform,
+                country: $this->headerFirst($request, ['CF-IPCountry', 'X-AppEngine-Country', 'X-Country-Code', 'CloudFront-Viewer-Country']),
+                region: $this->headerFirst($request, ['CF-Region', 'X-Region', 'X-AppEngine-Region']),
+                city: $this->headerFirst($request, ['CF-IPCity', 'X-City', 'X-AppEngine-City']),
+                statusCode: $status,
+                isBot: $isBot,
+                isSuspicious: $this->isSuspicious($request, $status, $path),
+            );
         } catch (Throwable $e) {
             // Never break a live request because logging failed (e.g. table not migrated yet).
             report($e);

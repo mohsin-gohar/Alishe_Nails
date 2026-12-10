@@ -13,7 +13,7 @@
         ['name' => 'Shop All', 'url' => route('shop.index')],
         ['name' => $product->name, 'url' => route('products.show', $product)],
     ]" />
-    <script type="application/ld+json">
+    <script type="application/ld+json" nonce="{{ $csp_nonce }}">
     {!! json_encode([
         '@context' => 'https://schema.org',
         '@type' => 'Product',
@@ -33,6 +33,71 @@
             'ratingValue' => number_format($product->average_rating, 1),
             'reviewCount' => $product->reviews_count,
         ] : null,
+        'review' => $product->approved_reviews && $product->approved_reviews->count() > 0 ? $product->approved_reviews->map(function ($review) {
+            return [
+                '@type' => 'Review',
+                'reviewRating' => [
+                    '@type' => 'Rating',
+                    'ratingValue' => $review->rating,
+                    'bestRating' => '5',
+                    'worstRating' => '1',
+                ],
+                'author' => [
+                    '@type' => 'Person',
+                    'name' => $review->customer_name,
+                ],
+                'reviewBody' => $review->comment,
+                'datePublished' => $review->created_at->toISOString(),
+            ];
+        })->values()->all() : null,
+    ], JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}
+    </script>
+    <script type="application/ld+json" nonce="{{ $csp_nonce }}">
+    {!! json_encode([
+        '@context' => 'https://schema.org',
+        '@type' => 'FAQPage',
+        'mainEntity' => [
+            [
+                '@type' => 'Question',
+                'name' => 'How long do Alishe Nails press-on nails last?',
+                'acceptedAnswer' => [
+                    '@type' => 'Answer',
+                    'text' => 'With proper application and care, our 7-layer salon gel press-on nails last up to 3+ weeks. They are reusable up to 5 times with proper care.',
+                ],
+            ],
+            [
+                '@type' => 'Question',
+                'name' => 'Will Alishe Nails damage my natural nails?',
+                'acceptedAnswer' => [
+                    '@type' => 'Answer',
+                    'text' => 'No. Our press-on nails are designed for zero natural nail damage. Application uses adhesive tabs or gentle gel glue, and removal is a gentle warm-water soak off that keeps your natural nail beds healthy.',
+                ],
+            ],
+            [
+                '@type' => 'Question',
+                'name' => 'How do I measure my nail size for the perfect fit?',
+                'acceptedAnswer' => [
+                    '@type' => 'Answer',
+                    'text' => 'Use the clear tape method: apply clear tape across the widest point of your natural nail, mark the edges with a fine pen, remove the tape, and measure the distance in millimeters against a ruler. Each finger may be a different size — measure all 10 nails for the perfect fit.',
+                ],
+            ],
+            [
+                '@type' => 'Question',
+                'name' => 'Can I reuse Alishe Nails press-on nails?',
+                'acceptedAnswer' => [
+                    '@type' => 'Answer',
+                    'text' => 'Yes! Our premium 7-layer salon gel press-on nails are reusable up to 5 times with proper care. After removal, clean the nails gently and store them in the provided case for reuse.',
+                ],
+            ],
+            [
+                '@type' => 'Question',
+                'name' => 'How long does delivery take to Karachi?',
+                'acceptedAnswer' => [
+                    '@type' => 'Answer',
+                    'text' => 'We offer white-glove courier delivery across Karachi (Clifton, DHA, Gulshan, PECHS, and all zones) in 48–96 hours. Orders are shipped in signature luxury packaging with a complimentary prep kit included.',
+                ],
+            ],
+        ],
     ], JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}
     </script>
 @endpush

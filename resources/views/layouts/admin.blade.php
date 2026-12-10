@@ -8,7 +8,8 @@
     <meta name="description" content="Alishe Nails administration panel — catalogue, orders, merchandising and customer care.">
     <title>@yield('title', 'Admin — Alishe Nails')</title>
     <link rel="stylesheet" href="{{ asset('css/googlefonts.css') }}?v={{ filemtime(public_path('css/googlefonts.css')) }}">
-    <link rel="stylesheet" href="{{ asset('css/fontawesome.min.css') }}?v={{ filemtime(public_path('css/fontawesome.min.css')) }}">
+    <link rel="preload" href="{{ asset('css/fontawesome.min.css') }}?v={{ filemtime(public_path('css/fontawesome.min.css')) }}" as="style" onload="this.onload=null;this.rel='stylesheet'">
+    <noscript><link rel="stylesheet" href="{{ asset('css/fontawesome.min.css') }}?v={{ filemtime(public_path('css/fontawesome.min.css')) }}"></noscript>
     <link rel="stylesheet" href="{{ asset('css/app.css') }}?v={{ filemtime(public_path('css/app.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/admin.css') }}?v={{ filemtime(public_path('css/admin.css')) }}">
 </head>

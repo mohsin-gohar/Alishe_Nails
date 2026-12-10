@@ -10,7 +10,7 @@ use Symfony\Component\HttpFoundation\Response;
  * Baseline security headers applied to every response. The CSP allow-list
  * matches exactly the external hosts the app already uses (Google Fonts,
  * Font Awesome via cdnjs, Chart.js via cdnjs) so nothing already working
- * gets silently blocked.
+ * gets silently blocked. Uses nonces for inline scripts/styles.
  */
 class SecurityHeaders
 {
@@ -19,18 +19,20 @@ class SecurityHeaders
         /** @var Response $response */
         $response = $next($request);
 
-        $response->headers->set('X-Content-Type-Options', 'nosniff');
-        $response->headers->set('X-Frame-Options', 'SAMEORIGIN');
-        $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
-        $response->headers->set('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
+        $nonce = $request->attributes->get('csp_nonce', base64_encode(random_bytes(16)));
+        $request->attributes->set('csp_nonce', $nonce);
 
-        $scriptSrc = "'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://www.googletagmanager.com https://www.google-analytics.com https://www.clarity.ms https://connect.facebook.net";
-        $styleSrc = "'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com";
-        // Images: allow any https source (plus data/blob) so product photos,
-        // Instagram CDN and analytics pixels always render. The previous
-        // 'self'-only list silently blocked images whenever the APP_URL origin
-        // differed from the page origin (http vs https, www vs non-www).
-        $imgSrc = "'self' data: blob: https:";
+        $response->headers->set('X-Content-Type-Options', 'nosniff');
+        $response->headers->set('X-Frame-Options', 'DENY');
+        $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
+        $response->headers->set('Permissions-Policy', 'geolocation=(), microphone=(), camera=(), payment=()');
+        $response->headers->set('Cross-Origin-Opener-Policy', 'same-origin');
+        $response->headers->set('Cross-Origin-Resource-Policy', 'same-origin');
+        $response->headers->set('Cross-Origin-Embedder-Policy', 'require-corp');
+
+        $scriptSrc = "'self' 'nonce-{$nonce}' https://cdnjs.cloudflare.com https://www.googletagmanager.com https://www.google-analytics.com https://www.clarity.ms https://connect.facebook.net";
+        $styleSrc = "'self' 'nonce-{$nonce}' https://fonts.googleapis.com https://cdnjs.cloudflare.com";
+        $imgSrc = "'self' data: blob: https://res.cloudinary.com https://images.unsplash.com https://via.placeholder.com";
         $connectSrc = "'self' https://www.google-analytics.com https://region1.google-analytics.com https://*.google-analytics.com https://analytics.google.com https://www.googletagmanager.com https://*.clarity.ms https://c.bing.com https://www.facebook.com https://connect.facebook.net https://graph.facebook.com https://graph.instagram.com";
 
         $csp = implode('; ', [
@@ -42,7 +44,9 @@ class SecurityHeaders
             "media-src 'self' blob: https:",
             "connect-src {$connectSrc}",
             "frame-src 'self' https://www.googletagmanager.com",
-            "frame-ancestors 'self'",
+            "frame-ancestors 'none'",
+            "base-uri 'self'",
+            "form-action 'self'",
         ]);
         $response->headers->set('Content-Security-Policy', $csp);
 
@@ -51,6 +55,8 @@ class SecurityHeaders
         }
 
         $response->headers->set('Cross-Origin-Opener-Policy', 'same-origin');
+        $response->headers->set('Cross-Origin-Resource-Policy', 'same-origin');
+        $response->headers->set('Cross-Origin-Embedder-Policy', 'require-corp');
 
         return $response;
     }

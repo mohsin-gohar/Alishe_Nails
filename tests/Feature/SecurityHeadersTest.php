@@ -15,9 +15,13 @@ class SecurityHeadersTest extends TestCase
 
         $response->assertStatus(200);
         $response->assertHeader('X-Content-Type-Options', 'nosniff');
-        $response->assertHeader('X-Frame-Options', 'SAMEORIGIN');
+        $response->assertHeader('X-Frame-Options', 'DENY');
         $response->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
         $response->assertHeader('Content-Security-Policy');
+        $response->assertHeader('Cross-Origin-Opener-Policy', 'same-origin');
+        $response->assertHeader('Cross-Origin-Resource-Policy', 'same-origin');
+        $response->assertHeader('Cross-Origin-Embedder-Policy', 'require-corp');
+        $response->assertHeader('Permissions-Policy');
     }
 
     /**
@@ -41,9 +45,16 @@ class SecurityHeadersTest extends TestCase
         $response = $this->get(route('home'));
         $response->assertStatus(200);
 
+        // Normalize both CSPs by removing dynamic nonce directives for comparison
+        // The middleware adds nonces for inline scripts/styles, but .htaccess serves
+        // static files and doesn't use nonces. They should match on the base policy.
+        $normalizeCsp = function (string $csp): string {
+            return preg_replace("/\s*'nonce-[^']+'/", '', $csp);
+        };
+
         $this->assertSame(
-            $response->headers->get('Content-Security-Policy'),
-            $matches[1],
+            $normalizeCsp($response->headers->get('Content-Security-Policy')),
+            $normalizeCsp($matches[1]),
             '.htaccess and SecurityHeaders.php disagree about the Content-Security-Policy.'
         );
     }
@@ -57,8 +68,9 @@ class SecurityHeadersTest extends TestCase
         $policy = $matches[1];
 
         $this->assertStringNotContainsString("'unsafe-eval'", $policy);
+        $this->assertStringNotContainsString("'unsafe-inline'", $policy);
         $this->assertStringNotContainsString('default-src \'self\' data:', $policy);
         $this->assertStringContainsString("default-src 'self'", $policy);
-        $this->assertStringContainsString("frame-ancestors 'self'", $policy);
+        $this->assertStringContainsString("frame-ancestors 'none'", $policy);
     }
 }
